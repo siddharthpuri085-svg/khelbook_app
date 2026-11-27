@@ -967,85 +967,8 @@
     // SCREEN 1: SPLASH & ONBOARDING (MODAL / FULL EXPERIENCE)
     // =========================================================================
     function openOnboardingModal() {
-      openModal(`
-        <div class="text-center animate-logo">
-          <div class="w-16 h-16 rounded-2xl bg-navy mx-auto flex items-center justify-center shadow-lg mb-4">
-            <svg width="36" height="36" viewBox="0 0 28 28" fill="none">
-              <rect x="2.5" y="4.5" width="23" height="19" rx="4.5" stroke="#C6F36A" stroke-width="2.2"/>
-              <line x1="14" y1="4.5" x2="14" y2="23.5" stroke="#C6F36A" stroke-width="1.6" stroke-opacity="0.45"/>
-              <path d="M9.5 14.3L12.7 17.5L19.2 10.5" stroke="#C6F36A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </div>
-          <div class="font-display font-extrabold text-2xl tracking-tight text-navy">KHELBOOK</div>
-          <p class="text-sm font-medium text-slate mt-1">Find Your Game. Book Your Ground.</p>
-        </div>
-
-        <div id="onboardingStep1" class="mt-6 space-y-4">
-          <div>
-            <label class="block text-xs font-bold text-navy mb-1.5">Select Your City (Location Permission)</label>
-            <select id="onboardCitySelect" class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-soft text-sm font-semibold text-navy focus:outline-none focus:ring-2 focus:ring-navy">
-              ${CITIES.map(c => `<option value="${c.name}" ${c.name === state.city ? 'selected' : ''}>${c.name}</option>`).join('')}
-            </select>
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-navy mb-1.5">Mobile Number (OTP Login)</label>
-            <div class="flex gap-2">
-              <span class="px-3 py-2.5 rounded-xl bg-soft border border-gray-200 text-sm font-bold text-navy">+91</span>
-              <input id="onboardPhoneInput" type="tel" value="9876543210" placeholder="10-digit mobile number"
-                class="flex-1 px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-navy focus:outline-none focus:ring-2 focus:ring-navy" />
-            </div>
-          </div>
-          <button type="button" onclick="sendDemoOTP()" class="w-full py-3 rounded-xl bg-lime hover:bg-limeDark text-navy font-display font-extrabold text-sm transition shadow-sm">
-            Get OTP &amp; Continue
-          </button>
-          <button type="button" onclick="continueAsGuest()" class="w-full py-2.5 rounded-xl bg-soft hover:bg-gray-200 text-navy font-semibold text-xs transition">
-            Explore Venues as Guest
-          </button>
-        </div>
-
-        <div id="onboardingStep2" class="hidden mt-6 space-y-4">
-          <div class="p-3 rounded-xl bg-lime/25 border border-lime text-xs text-navy font-medium">
-            Demo SMS OTP sent to <strong id="otpPhoneEcho"></strong>. Enter <strong class="font-extrabold">1234</strong> to verify.
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-navy mb-1.5">Your Name</label>
-            <input id="onboardNameInput" type="text" value="Aarav Sharma" class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-navy" />
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-navy mb-1.5">4-Digit Verification Code</label>
-            <input id="onboardOtpInput" type="text" maxlength="4" value="1234" class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-center tracking-[0.6em] font-display font-extrabold text-lg text-navy" />
-          </div>
-          <button type="button" onclick="verifyDemoOTP()" class="w-full py-3 rounded-xl bg-navy hover:bg-gray-800 text-lime font-display font-extrabold text-sm transition">
-            Verify &amp; Start Booking
-          </button>
-        </div>
-      `);
+      if (typeof window._liveOpenOnboardingModal === 'function') return window._liveOpenOnboardingModal();
     }
-
-    function sendDemoOTP() {
-      const phone = document.getElementById('onboardPhoneInput').value.trim();
-      const city = document.getElementById('onboardCitySelect').value;
-      if (phone.length < 10) { showToast('Please enter a valid 10-digit mobile number.', 'error'); return; }
-      state.city = city;
-      document.getElementById('otpPhoneEcho').textContent = `+91 ${phone}`;
-      document.getElementById('onboardingStep1').classList.add('hidden');
-      document.getElementById('onboardingStep2').classList.remove('hidden');
-    }
-
-    function verifyDemoOTP() {
-      const otp = document.getElementById('onboardOtpInput').value.trim();
-      const name = document.getElementById('onboardNameInput').value.trim() || 'Aarav Sharma';
-      const phone = document.getElementById('onboardPhoneInput').value.trim();
-      if (otp !== '1234') { showToast('Invalid OTP. Use demo code 1234.', 'error'); return; }
-      state.user.isLoggedIn = true;
-      state.user.name = name;
-      state.user.phone = `+91 ${phone}`;
-      state.showOnboardingOnStart = false;
-      closeModal();
-      showToast(`Welcome back, ${name}! Location set to ${state.city}.`);
-      renderApp();
-    }
-
     function continueAsGuest() {
       const sel = document.getElementById('onboardCitySelect');
       if (sel) state.city = sel.value;
@@ -2897,7 +2820,7 @@ Testing Strategy:
     // GLOBAL HEADER EVENT LISTENERS
     // =========================================================================
     document.getElementById('brandHomeBtn').addEventListener('click', () => goToScreen('home'));
-    document.getElementById('reopenOnboardingBtn').addEventListener('click', openOnboardingModal);
+    document.getElementById('reopenOnboardingBtn').addEventListener('click', () => window.openOnboardingModal());
     document.getElementById('headerAuthBtn').addEventListener('click', () => {
       if (state.user.isLoggedIn) goToScreen('profile');
       else openOnboardingModal();
@@ -2989,7 +2912,7 @@ Testing Strategy:
     }
 
     // Override Onboarding Modal with Email OTP + +91 Phone Capture
-    window.openOnboardingModal = function() {
+    window._liveOpenOnboardingModal = window.openOnboardingModal = function() {
       const live = isSupabaseLive();
       openModal(`
         <div class="text-center animate-logo">
