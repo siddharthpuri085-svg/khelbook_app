@@ -2976,5 +2976,369 @@ Testing Strategy:
       }
     })();
   </script>
+
+  <script>
+    // =========================================================================
+    // KHELBOOK PHASE 2 — LIVE SUPABASE EMAIL OTP & REAL-TIME SLOT SYNC BRIDGE
+    // =========================================================================
+    window.khelbookLiveReady = false;
+    window.khelbookAuthUser = null;
+
+    function isSupabaseLive() {
+      return Boolean(window.khelbookSupabase);
+    }
+
+    // Override Onboarding Modal with Email OTP + +91 Phone Capture
+    window.openOnboardingModal = function() {
+      const live = isSupabaseLive();
+      openModal(`
+        <div class="text-center animate-logo">
+          <div class="w-16 h-16 rounded-2xl bg-navy mx-auto flex items-center justify-center shadow-lg mb-4">
+            <svg width="36" height="36" viewBox="0 0 28 28" fill="none">
+              <rect x="2.5" y="4.5" width="23" height="19" rx="4.5" stroke="#C6F36A" stroke-width="2.2"/>
+              <line x1="14" y1="4.5" x2="14" y2="23.5" stroke="#C6F36A" stroke-width="1.6" stroke-opacity="0.45"/>
+              <path d="M9.5 14.3L12.7 17.5L19.2 10.5" stroke="#C6F36A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="font-display font-extrabold text-2xl tracking-tight text-navy">KHELBOOK</div>
+          <p class="text-xs font-semibold text-slate mt-1">${live ? 'Live Email OTP Sign-In · Zero Password Needed' : 'Demo Mode · Find Your Game. Book Your Ground.'}</p>
+        </div>
+
+        <div id="onboardingStep1" class="mt-5 space-y-3.5">
+          <div>
+            <label class="block text-xs font-bold text-navy mb-1">Your City</label>
+            <select id="onboardCitySelect" class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-soft text-sm font-semibold text-navy">
+              ${CITIES.map(c => `<option value="${c.name}" ${c.name === state.city ? 'selected' : ''}>${c.name}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-navy mb-1">Email Address (for Free OTP)</label>
+            <input id="onboardEmailInput" type="email" value="${state.user.isLoggedIn ? state.user.email : ''}" placeholder="you@gmail.com"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-navy focus:outline-none focus:ring-2 focus:ring-navy" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-navy mb-1">Mobile Number (for Venue Contact &amp; Pass)</label>
+            <div class="flex gap-2">
+              <span class="px-3 py-2.5 rounded-xl bg-soft border border-gray-200 text-sm font-bold text-navy">+91</span>
+              <input id="onboardPhoneInput" type="tel" value="${(state.user.phone || '').replace('+91', '').trim()}" placeholder="10-digit mobile number"
+                class="flex-1 px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-navy focus:outline-none focus:ring-2 focus:ring-navy" />
+            </div>
+          </div>
+          <button id="sendOtpBtn" type="button" onclick="sendLiveEmailOTP()" class="w-full py-3 rounded-xl bg-lime hover:bg-limeDark text-navy font-display font-extrabold text-sm transition shadow-sm">
+            Send Email OTP
+          </button>
+          <button type="button" onclick="continueAsGuest()" class="w-full py-2.5 rounded-xl bg-soft hover:bg-gray-200 text-navy font-semibold text-xs transition">
+            Explore Venues as Guest
+          </button>
+        </div>
+
+        <div id="onboardingStep2" class="hidden mt-5 space-y-3.5">
+          <div class="p-3 rounded-xl bg-lime/25 border border-lime text-xs text-navy font-medium">
+            ${live ? 'We sent a verification code to <strong id="otpEmailEcho"></strong>. Check your inbox (and Spam folder).' : 'Demo OTP sent to <strong id="otpEmailEcho"></strong>. Enter <strong>123456</strong> to verify.'}
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-navy mb-1">Your Name</label>
+            <input id="onboardNameInput" type="text" value="${state.user.isLoggedIn ? state.user.name : ''}" placeholder="e.g., Siddharth"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-navy" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-navy mb-1">Email OTP Code (6 or 8 digits)</label>
+            <input id="onboardOtpInput" type="text" maxlength="8" placeholder="Enter code from email"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-center tracking-[0.4em] font-display font-extrabold text-lg text-navy" />
+          </div>
+          <button id="verifyOtpBtn" type="button" onclick="verifyLiveEmailOTP()" class="w-full py-3 rounded-xl bg-navy hover:bg-gray-800 text-lime font-display font-extrabold text-sm transition">
+            Verify OTP &amp; Continue
+          </button>
+          <button type="button" onclick="document.getElementById('onboardingStep2').classList.add('hidden'); document.getElementById('onboardingStep1').classList.remove('hidden');"
+            class="w-full py-2 text-xs font-semibold text-slate hover:text-navy">Change Email</button>
+        </div>
+      `);
+    };
+
+    window.sendLiveEmailOTP = async function() {
+      const email = (document.getElementById('onboardEmailInput').value || '').trim().toLowerCase();
+      const city = document.getElementById('onboardCitySelect').value;
+      if (!email || !email.includes('@')) {
+        showToast('Please enter a valid email address.', 'error');
+        return;
+      }
+      state.city = city;
+      const btn = document.getElementById('sendOtpBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Sending OTP...'; }
+
+      if (isSupabaseLive()) {
+        try {
+          const { error } = await window.khelbookSupabase.auth.signInWithOtp({
+            email,
+            options: { shouldCreateUser: true }
+          });
+          if (error) throw error;
+          document.getElementById('otpEmailEcho').textContent = email;
+          document.getElementById('onboardingStep1').classList.add('hidden');
+          document.getElementById('onboardingStep2').classList.remove('hidden');
+          showToast('OTP sent! Check your email inbox.');
+        } catch (err) {
+          showToast('OTP error: ' + (err.message || 'Check Supabase Auth settings'), 'error');
+          if (btn) { btn.disabled = false; btn.textContent = 'Send Email OTP'; }
+        }
+      } else {
+        document.getElementById('otpEmailEcho').textContent = email;
+        document.getElementById('onboardingStep1').classList.add('hidden');
+        document.getElementById('onboardingStep2').classList.remove('hidden');
+        document.getElementById('onboardOtpInput').value = '123456';
+      }
+    };
+
+    window.verifyLiveEmailOTP = async function() {
+      const email = (document.getElementById('onboardEmailInput').value || '').trim().toLowerCase();
+      const phoneRaw = (document.getElementById('onboardPhoneInput').value || '').trim();
+      const name = (document.getElementById('onboardNameInput').value || '').trim() || email.split('@')[0];
+      const token = (document.getElementById('onboardOtpInput').value || '').trim();
+      if (!token || token.length < 6) {
+        showToast('Please enter the verification code from your email.', 'error');
+        return;
+      }
+      const btn = document.getElementById('verifyOtpBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Verifying...'; }
+
+      if (isSupabaseLive()) {
+        try {
+          const { data, error } = await window.khelbookSupabase.auth.verifyOtp({
+            email,
+            token,
+            type: 'email'
+          });
+          if (error) throw error;
+          window.khelbookAuthUser = data.user;
+          const formattedPhone = phoneRaw ? (phoneRaw.startsWith('+') ? phoneRaw : '+91 ' + phoneRaw) : '';
+          await window.khelbookSupabase.from('users').update({
+            full_name: name,
+            phone: formattedPhone || null,
+            default_city: state.city
+          }).eq('id', data.user.id);
+
+          state.user.isLoggedIn = true;
+          state.user.name = name;
+          state.user.email = email;
+          if (formattedPhone) state.user.phone = formattedPhone;
+          closeModal();
+          showToast('Signed in! Syncing your live bookings...');
+          await syncLiveDataFromSupabase();
+          renderApp();
+        } catch (err) {
+          showToast('Verification failed: ' + (err.message || 'Invalid or expired OTP'), 'error');
+          if (btn) { btn.disabled = false; btn.textContent = 'Verify OTP & Continue'; }
+        }
+      } else {
+        state.user.isLoggedIn = true;
+        state.user.name = name;
+        state.user.email = email;
+        if (phoneRaw) state.user.phone = '+91 ' + phoneRaw;
+        closeModal();
+        showToast('Signed in (Demo Mode)!');
+        renderApp();
+      }
+    };
+
+    window.signOutKhelbook = async function() {
+      if (isSupabaseLive()) {
+        await window.khelbookSupabase.auth.signOut();
+      }
+      window.khelbookAuthUser = null;
+      state.user.isLoggedIn = false;
+      state.user.name = 'Guest Player';
+      showToast('Signed out successfully.', 'info');
+      renderApp();
+    };
+
+    // Sync live slot locks & user bookings from Supabase
+    async function syncLiveDataFromSupabase() {
+      if (!isSupabaseLive()) return;
+      try {
+        // 1. Load live slot locks across all devices
+        const { data: locks, error: lockErr } = await window.khelbookSupabase
+          .from('mvp_slot_locks')
+          .select('area_id, date_iso, hour, status, booking_code');
+        if (!lockErr && Array.isArray(locks)) {
+          locks.forEach(l => {
+            state.slotOverrides[`${l.area_id}_${l.date_iso}_${l.hour}`] = {
+              status: l.status,
+              bookingId: l.booking_code
+            };
+          });
+        }
+
+        // 2. Load logged-in user's real bookings
+        if (window.khelbookAuthUser) {
+          const { data: bks, error: bkErr } = await window.khelbookSupabase
+            .from('mvp_bookings')
+            .select('*')
+            .order('created_at', { ascending: false });
+          if (!bkErr && Array.isArray(bks)) {
+            const liveMapped = bks.map(b => ({
+              id: b.id,
+              venueId: b.venue_id,
+              venueName: b.venue_name,
+              sportName: b.sport_name,
+              areaId: b.area_id,
+              areaName: b.area_name,
+              dateIso: b.date_iso,
+              dateLabel: b.date_label,
+              hours: b.hours || [],
+              subtotal: Number(b.subtotal),
+              platformFee: Number(b.platform_fee),
+              tax: Number(b.tax),
+              discount: Number(b.discount),
+              total: Number(b.total),
+              paymentMethod: b.payment_method,
+              paymentStatus: b.payment_status,
+              bookingStatus: b.booking_status,
+              customerName: b.customer_name,
+              createdAt: new Date(b.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+            }));
+            // Keep live DB bookings at the top
+            state.bookings = liveMapped;
+          }
+        }
+      } catch (e) {
+        console.warn('Supabase sync note:', e);
+      }
+    }
+
+    // Wrap processVerifiedPayment to persist live slots & bookings in Supabase
+    const _origProcessPayment = window.processVerifiedPayment;
+    window.processVerifiedPayment = async function() {
+      if (!isSupabaseLive()) {
+        return _origProcessPayment();
+      }
+      if (!window.khelbookAuthUser) {
+        showToast('Please sign in with your Email OTP to lock & confirm your real booking.', 'info');
+        openOnboardingModal();
+        return;
+      }
+
+      const btn = document.getElementById('payConfirmBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Locking Slot in Live Database...'; }
+
+      const d = state.bookingDraft;
+      const { subtotal, platformFee, tax, discount, total, v, area } = calculateCheckoutTotals();
+      const bookingId = 'KB-2026-' + Math.floor(1000 + Math.random() * 9000);
+      const isPayVenue = d.paymentMethod === 'pay_at_venue';
+      const methodLabels = { upi: 'UPI', card: 'Card', netbanking: 'Net Banking', wallet: 'Wallet', pay_at_venue: 'Pay at Venue' };
+
+      try {
+        // 1. Atomic slot lock insert (PostgreSQL UNIQUE constraint blocks double-bookings!)
+        const lockRows = d.selectedHours.map(h => ({
+          venue_id: v.id,
+          area_id: area.id,
+          date_iso: d.dateIso,
+          hour: h,
+          status: 'booked',
+          booking_code: bookingId,
+          user_id: window.khelbookAuthUser.id
+        }));
+
+        const { error: lockErr } = await window.khelbookSupabase.from('mvp_slot_locks').insert(lockRows);
+        if (lockErr) {
+          if (lockErr.code === '23505') {
+            showToast('One of your selected slots was just booked by another player! Pick another time.', 'error');
+            await syncLiveDataFromSupabase();
+            goToScreen('booking', v.id);
+            return;
+          }
+          throw lockErr;
+        }
+
+        // 2. Insert confirmed booking record
+        const { error: bkErr } = await window.khelbookSupabase.from('mvp_bookings').insert({
+          id: bookingId,
+          user_id: window.khelbookAuthUser.id,
+          customer_name: state.user.name,
+          customer_phone: state.user.phone,
+          customer_email: state.user.email,
+          venue_id: v.id,
+          venue_name: v.name,
+          sport_name: getSportName(d.sportId),
+          area_id: area.id,
+          area_name: area.name,
+          date_iso: d.dateIso,
+          date_label: DATES.find(x => x.iso === d.dateIso)?.label || d.dateIso,
+          hours: [...d.selectedHours],
+          subtotal,
+          platform_fee: platformFee,
+          tax,
+          discount,
+          total,
+          payment_method: methodLabels[d.paymentMethod] || 'UPI',
+          payment_status: isPayVenue ? 'pending_venue' : 'paid',
+          booking_status: isPayVenue ? 'pending_approval' : 'confirmed'
+        });
+        if (bkErr) throw bkErr;
+
+        if (d.holdIntervalId) { clearInterval(d.holdIntervalId); d.holdIntervalId = null; }
+        d.holdTimerSeconds = 0;
+        state.lastConfirmedBookingId = bookingId;
+        await syncLiveDataFromSupabase();
+        addNotification(`Live Booking Confirmed — ${bookingId}`, `${v.name} (${area.name}) saved to Supabase.`);
+        showToast('Slot locked & booking saved live in Supabase!');
+        goToScreen('confirmation');
+      } catch (err) {
+        showToast('Database error: ' + (err.message || 'Did you run 03_live_mvp_setup.sql?'), 'error');
+        if (btn) { btn.disabled = false; btn.textContent = `Confirm Booking (${formatINR(total)})`; }
+      }
+    };
+
+    // Wrap confirmCancelBooking to release live DB lock too
+    const _origCancel = window.confirmCancelBooking;
+    window.confirmCancelBooking = async function(bookingId) {
+      if (isSupabaseLive() && window.khelbookAuthUser) {
+        try {
+          await window.khelbookSupabase.from('mvp_bookings').update({ booking_status: 'cancelled' }).eq('id', bookingId);
+          await window.khelbookSupabase.from('mvp_slot_locks').delete().eq('booking_code', bookingId);
+        } catch (e) { console.warn(e); }
+      }
+      _origCancel(bookingId);
+      if (isSupabaseLive()) {
+        await syncLiveDataFromSupabase();
+        renderApp();
+      }
+    };
+
+    // Boot: Restore live Supabase session + subscribe to Realtime slot locks
+    window.addEventListener('load', async () => {
+      if (!isSupabaseLive()) return;
+      try {
+        const { data: { session } } = await window.khelbookSupabase.auth.getSession();
+        if (session && session.user) {
+          window.khelbookAuthUser = session.user;
+          state.user.isLoggedIn = true;
+          state.user.email = session.user.email || state.user.email;
+          const { data: prof } = await window.khelbookSupabase
+            .from('users')
+            .select('full_name, phone, default_city')
+            .eq('id', session.user.id)
+            .maybeSingle();
+          if (prof) {
+            if (prof.full_name) state.user.name = prof.full_name;
+            if (prof.phone) state.user.phone = prof.phone;
+            if (prof.default_city) state.city = prof.default_city;
+          }
+        }
+        await syncLiveDataFromSupabase();
+        renderApp();
+
+        // Live Realtime listener for slot locks across phones/browsers
+        window.khelbookSupabase
+          .channel('khelbook-live-slots')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'mvp_slot_locks' }, async () => {
+            await syncLiveDataFromSupabase();
+            renderApp();
+          })
+          .subscribe();
+      } catch (e) {
+        console.warn('Live init note:', e);
+      }
+    });
+  </script>
 </body>
 </html>
