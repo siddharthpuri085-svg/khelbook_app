@@ -1,0 +1,20 @@
+{
+  "name": "KHELBOOK — Find Your Game. Book Your Ground.",
+  "short_name": "KHELBOOK",
+  "description": "Discover nearby sports venues, check real-time slot availability, and book your preferred time slot with zero phone calls.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#111827",
+  "theme_color": "#111827",
+  "categories": ["sports", "lifestyle", "utilities"],
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
