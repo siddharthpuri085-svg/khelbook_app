@@ -151,7 +151,7 @@
       </div>
       <div class="flex items-center gap-3 text-xs text-slate">
         <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-500 pulse-dot"></span> Real-time slot lock active</span>
-        <button id="reopenOnboardingBtn" type="button" class="text-navy font-semibold hover:underline">Splash / OTP Login</button>
+        <button id="reopenOnboardingBtn" type="button" class="text-navy font-semibold hover:underline">Email Sign-In</button>
       </div>
     </div>
   </div>
@@ -2080,7 +2080,7 @@
               </div>
             </div>
             <button type="button" onclick="openOnboardingModal()" class="px-4 py-2 rounded-xl bg-lime text-navy text-xs font-extrabold self-start sm:self-center">
-              ${u.isLoggedIn ? 'Switch Account' : 'Sign In with OTP'}
+              ${u.isLoggedIn ? 'Switch Account' : 'Sign In with Email'}
             </button>
           </div>
 
@@ -2935,18 +2935,11 @@ Testing Strategy:
             </select>
           </div>
           <div>
-            <label class="block text-xs font-bold text-navy mb-1">Email Address (for Free OTP)</label>
+            <label class="block text-xs font-bold text-navy mb-1">Email Address</label>
             <input id="onboardEmailInput" type="email" value="${state.user.isLoggedIn ? state.user.email : ''}" placeholder="you@gmail.com"
               class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-navy focus:outline-none focus:ring-2 focus:ring-navy" />
           </div>
-          <div>
-            <label class="block text-xs font-bold text-navy mb-1">Mobile Number (for Venue Contact &amp; Pass)</label>
-            <div class="flex gap-2">
-              <span class="px-3 py-2.5 rounded-xl bg-soft border border-gray-200 text-sm font-bold text-navy">+91</span>
-              <input id="onboardPhoneInput" type="tel" value="${(state.user.phone || '').replace('+91', '').trim()}" placeholder="10-digit mobile number"
-                class="flex-1 px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-semibold text-navy focus:outline-none focus:ring-2 focus:ring-navy" />
-            </div>
-          </div>
+
           <button id="sendOtpBtn" type="button" onclick="sendLiveEmailOTP()" class="w-full py-3 rounded-xl bg-lime hover:bg-limeDark text-navy font-display font-extrabold text-sm transition shadow-sm">
             Send Email OTP
           </button>
@@ -3014,7 +3007,7 @@ Testing Strategy:
 
     window.verifyLiveEmailOTP = async function() {
       const email = (document.getElementById('onboardEmailInput').value || '').trim().toLowerCase();
-      const phoneRaw = (document.getElementById('onboardPhoneInput').value || '').trim();
+      const phoneRaw = '';
       const name = (document.getElementById('onboardNameInput').value || '').trim() || email.split('@')[0];
       const token = (document.getElementById('onboardOtpInput').value || '').trim();
       if (!token || token.length < 6) {
